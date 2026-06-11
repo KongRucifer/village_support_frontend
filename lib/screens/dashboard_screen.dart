@@ -33,7 +33,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   final _amountCtrl = TextEditingController();
 
   static const String _kAmountKey = 'payment_amount';
-  static const int _kDefaultAmount = 0;
+  static const int _kDefaultAmount = 1000;
   static const int _limit = 12;
   // How often to refresh SQLite in the background while the app is alive.
   static const Duration _autoSyncInterval = Duration(minutes: 3);
@@ -89,11 +89,19 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> _loadAmount() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getInt(_kAmountKey) ?? _kDefaultAmount;
+    var saved = prefs.getInt(_kAmountKey);
+    // Persist the default (1,000) on first run so check-in / checkout read the
+    // same value even before the user changes it.
+    if (saved == null || saved <= 0) {
+      saved = _kDefaultAmount;
+      await prefs.setInt(_kAmountKey, saved);
+    }
     if (mounted) _amountCtrl.text = _fmtAmount(saved);
   }
 
   Future<void> _onAmountChanged(String raw) async {
+    // The formatter already produced the real value (digits × 1,000); strip the
+    // grouping commas to store the plain integer (e.g. 55,000 → 55000).
     final digits = raw.replaceAll(',', '');
     final n = int.tryParse(digits);
     if (n == null || n <= 0) return;
@@ -241,10 +249,10 @@ class _DashboardScreenState extends State<DashboardScreen>
             child: TextField(
               controller: _amountCtrl,
               keyboardType: TextInputType.number,
-              inputFormatters: [_ThousandsFormatter()],
+              inputFormatters: [_ThousandsOnlyFormatter()],
               onChanged: _onAmountChanged,
               decoration: const InputDecoration(
-                labelText: 'ຈຳນວນເງິນຕໍ່ຄັ້ງ (Payment Amount)',
+                labelText: 'ຈຳນວນເງິນຕໍ່ຄັ້ງ (1 = 1,000)',
                 suffixText: '₭',
                 prefixIcon: Icon(Icons.payments_outlined),
                 border: OutlineInputBorder(),
@@ -444,20 +452,43 @@ class _Pager extends StatelessWidget {
   }
 }
 
-class _ThousandsFormatter extends TextInputFormatter {
+/// Forces thousands-only input: whatever the user types is the "base" number,
+/// and the field always shows base × 1,000 (type 1 → 1,000, type 55 → 55,000).
+/// This makes it impossible to enter a non-thousand value like 1,890.
+class _ThousandsOnlyFormatter extends TextInputFormatter {
+  static final _nonDigit = RegExp(r'[^0-9]');
+
   @override
   TextEditingValue formatEditUpdate(
       TextEditingValue oldValue, TextEditingValue newValue) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) return newValue.copyWith(text: '');
-    final n = int.parse(digits);
-    final s = n.toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
-      buf.write(s[i]);
+    final oldDigits = oldValue.text.replaceAll(_nonDigit, '');
+    final newDigits = newValue.text.replaceAll(_nonDigit, '');
+
+    // Recover the previous base (what the user actually typed) from the display.
+    int base = (int.tryParse(oldDigits) ?? 0) ~/ 1000;
+
+    if (newDigits.length > oldDigits.length && newDigits.startsWith(oldDigits)) {
+      // Digit(s) appended at the end → extend the base.
+      for (final ch in newDigits.substring(oldDigits.length).split('')) {
+        base = base * 10 + int.parse(ch);
+      }
+    } else if (newDigits.length < oldDigits.length && oldDigits.startsWith(newDigits)) {
+      // Backspace(s) → drop the last digit(s) of the base.
+      for (var i = 0; i < oldDigits.length - newDigits.length; i++) {
+        base = base ~/ 10;
+      }
+    } else {
+      // Replacement (e.g. select-all + type, or paste) → use the digits as-is.
+      base = int.tryParse(newDigits) ?? 0;
     }
-    final formatted = buf.toString();
+
+    if (base <= 0) {
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+    final formatted = _DashboardScreenState._fmtAmount(base * 1000);
     return TextEditingValue(
       text: formatted,
       selection: TextSelection.collapsed(offset: formatted.length),

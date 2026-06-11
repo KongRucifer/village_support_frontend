@@ -12,7 +12,7 @@ import '../services/api_client.dart';
 import '../widgets/top_toast.dart';
 
 /// Default per-payment amount when the dashboard hasn't configured one yet.
-const int kDefaultPaymentAmount = 0;
+const int kDefaultPaymentAmount = 195000;
 
 /// shared_preferences key holding the configurable per-payment amount.
 const String kPaymentAmountKey = 'payment_amount';

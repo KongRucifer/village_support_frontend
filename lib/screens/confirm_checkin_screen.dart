@@ -34,9 +34,9 @@ class _ConfirmCheckInScreenState extends State<ConfirmCheckInScreen> {
   bool _processing = false;
 
   /// Deposit added on check-in — configured on the dashboard (shared_preferences),
-  /// same value as the checkout payment amount. Defaults to 0 until the dashboard
-  /// amount is set.
-  int _deposit = 0;
+  /// same value as the checkout payment amount. Defaults to 1,000 until the
+  /// dashboard amount is changed.
+  int _deposit = kDefaultPaymentAmount;
 
   @override
   void initState() {
