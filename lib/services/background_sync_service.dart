@@ -62,7 +62,7 @@ void callbackDispatcher() {
       // Fresh instances — statics in the main isolate are NOT shared here.
       final db = LocalDb.instance;
       final api = ApiClient();
-      final connectivity = ConnectivityService();
+      final connectivity = ConnectivityService(api);
       final secure = SecureStorageService();
       final auth = AuthRepository(
         api: api,

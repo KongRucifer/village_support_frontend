@@ -31,9 +31,10 @@ class _DashboardScreenState extends State<DashboardScreen>
   final _services = AppServices.instance;
   final _searchCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
+  final _amountFocus = FocusNode();
 
   static const String _kAmountKey = 'payment_amount';
-  static const int _kDefaultAmount = 1000;
+  static const int _kDefaultAmount = 195000;
   static const int _limit = 12;
   // How often to refresh SQLite in the background while the app is alive.
   static const Duration _autoSyncInterval = Duration(minutes: 3);
@@ -85,18 +86,35 @@ class _DashboardScreenState extends State<DashboardScreen>
       _backgroundSync();
     });
     _loadAmount();
+    // When the user leaves the amount field empty / 0 / 0,000, snap it back to
+    // the default (195,000) so check-in & checkout never use a zero amount.
+    _amountFocus.addListener(() {
+      if (!_amountFocus.hasFocus) _ensureAmountDefault();
+    });
   }
 
   Future<void> _loadAmount() async {
     final prefs = await SharedPreferences.getInstance();
     var saved = prefs.getInt(_kAmountKey);
-    // Persist the default (1,000) on first run so check-in / checkout read the
+    // Persist the default (195,000) on first run so check-in / checkout read the
     // same value even before the user changes it.
     if (saved == null || saved <= 0) {
       saved = _kDefaultAmount;
       await prefs.setInt(_kAmountKey, saved);
     }
     if (mounted) _amountCtrl.text = _fmtAmount(saved);
+  }
+
+  /// If the field is empty or 0, reset it to the default amount and persist it.
+  Future<void> _ensureAmountDefault() async {
+    final digits = _amountCtrl.text.replaceAll(',', '');
+    final n = int.tryParse(digits) ?? 0;
+    if (n > 0) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_kAmountKey, _kDefaultAmount);
+    if (mounted) {
+      setState(() => _amountCtrl.text = _fmtAmount(_kDefaultAmount));
+    }
   }
 
   Future<void> _onAmountChanged(String raw) async {
@@ -127,6 +145,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     _connSub?.cancel();
     _searchCtrl.dispose();
     _amountCtrl.dispose();
+    _amountFocus.dispose();
     super.dispose();
   }
 
@@ -248,9 +267,11 @@ class _DashboardScreenState extends State<DashboardScreen>
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 3),
             child: TextField(
               controller: _amountCtrl,
+              focusNode: _amountFocus,
               keyboardType: TextInputType.number,
               inputFormatters: [_ThousandsOnlyFormatter()],
               onChanged: _onAmountChanged,
+              onEditingComplete: _ensureAmountDefault,
               decoration: const InputDecoration(
                 labelText: 'ຈຳນວນເງິນຕໍ່ຄັ້ງ (1 = 1,000)',
                 suffixText: '₭',

@@ -13,7 +13,9 @@ class AppServices {
 
   final ApiClient api = ApiClient();
   final LocalDb db = LocalDb.instance;
-  final ConnectivityService connectivity = ConnectivityService();
+  // "online" = the backend is reachable (probed via api.ping()), so the local
+  // hotspot/LAN setup uses real data even with no internet.
+  late final ConnectivityService connectivity = ConnectivityService(api);
 
   // SecureStorageService ສຳລັບ JWT token — ໃຊ້ OS Keychain/Keystore.
   final SecureStorageService secureStorage = SecureStorageService();

@@ -15,7 +15,7 @@ class AppConfig {
   /// • Physical (Wi-Fi)  -> `http://<your-PC-LAN-IP>:4000/api/v1`
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://183.182.104.202:8083/api/v1',
+    defaultValue: 'http://1832.182.104.202:8083/api/v1',
   );
 
   /// AES-256-CBC secret key used to decrypt QR codes produced by the backoffice.

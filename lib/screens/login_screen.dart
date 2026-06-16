@@ -120,7 +120,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.account_balance, size: 64, color: scheme.primary),
+                    Image.asset(
+                      // Already a circular logo — shown as-is, no clipping.
+                      'assets/images/logo.png',
+                      width: 130,
+                      height: 130,
+                      fit: BoxFit.contain,
+                      // Fallback to the old icon if the asset can't be loaded.
+                      errorBuilder: (_, _, _) => Icon(Icons.account_balance,
+                          size: 64, color: scheme.primary),
+                    ),
                     const SizedBox(height: 12),
                     Text(s.appName,
                         textAlign: TextAlign.center,

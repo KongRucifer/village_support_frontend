@@ -166,7 +166,9 @@ class ScanQrScreen extends StatefulWidget {
 
 class _ScanQrScreenState extends State<ScanQrScreen> {
   final _services = AppServices.instance;
-  final _docCtrl  = TextEditingController();
+  final _docCtrl       = TextEditingController();
+  final _qrVersionCtrl = TextEditingController(); // optional filter
+  final _fambookCtrl   = TextEditingController(); // optional filter
 
   // Camera controller — kept alive even in document mode so switching is instant.
   final MobileScannerController _scanner = MobileScannerController(
@@ -188,6 +190,8 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
     _cooldownTimer?.cancel();
     _scanner.dispose();
     _docCtrl.dispose();
+    _qrVersionCtrl.dispose();
+    _fambookCtrl.dispose();
     super.dispose();
   }
 
@@ -249,26 +253,44 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
     // Capture strings BEFORE async gaps (avoid BuildContext across async warning).
     final s = context.read<AppSettings>().s;
     try {
-      final accNumber = _extractAccNumber(raw.trim());
-      if (accNumber == null || accNumber.isEmpty) {
-        _err(s.errQrInvalid);
+      // The decrypted QR is built by the backoffice as "{accNumber}|{qrVersion}"
+      // e.g. "120411580000191|1". Split on the pipe to read both parts.
+      final scanned = _extractAccNumber(raw.trim());
+      if (scanned == null || scanned.isEmpty) {
+        _err(s.errQrInvalid); // can't decrypt / not a valid payload
+        return;
+      }
+      final parts = scanned.split('|');
+      final accNumber = parts[0].trim();
+      final qrVersion = parts.length > 1 ? parts[1].trim() : '';
+      // The QR MUST carry BOTH an account number AND a qr version. A QR with no
+      // version (no pipe, or empty after it) is rejected as "account not found".
+      if (accNumber.isEmpty || qrVersion.isEmpty) {
+        _err(s.errAccNotFound(accNumber.isEmpty ? scanned : accNumber));
         return;
       }
 
       await _services.auth.refreshIfExpired(widget.user);
 
       AccountOwner? owner;
-      if (widget.user.token.isNotEmpty &&
-          await _services.connectivity.isOnline()) {
+      final online = widget.user.token.isNotEmpty &&
+          await _services.connectivity.isOnline();
+      if (online) {
+        // Online: the backend validates accNumber + qrVersion together. A wrong
+        // / outdated QR version returns null here and must NOT fall back to the
+        // cache, so an old QR can't be accepted from stale offline data.
         owner = await _services.api.findByAccount(
           token: widget.user.token,
           accNumber: accNumber,
+          qrVersion: qrVersion,
         );
         if (owner != null) {
           await _services.db.upsertAccountOwners([owner]);
         }
+      } else {
+        // Offline: resolve from the mirrored cache by account number.
+        owner = await _services.db.getAccountOwnerByAccNumber(accNumber);
       }
-      owner ??= await _services.db.getAccountOwnerByAccNumber(accNumber);
 
       if (owner == null) {
         _err(s.errAccNotFound(accNumber));
@@ -307,11 +329,16 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
 
   // ── Document ID path ──────────────────────────────────────────────────────
   Future<void> _searchByDocument() async {
-    final idNumber = _docCtrl.text.trim();
+    final idNumber  = _docCtrl.text.trim();
+    final qrVersion = _qrVersionCtrl.text.trim();
     // Capture strings BEFORE any async gap.
     final s = context.read<AppSettings>().s;
 
-    if (idNumber.isEmpty) { _err(s.errQrInvalid); return; }
+    // ID document number AND QR version are required; fambook is optional.
+    if (idNumber.isEmpty || qrVersion.isEmpty) {
+      _err(s.validateDocFields);
+      return;
+    }
 
     setState(() => _docSearching = true);
     try {
@@ -321,6 +348,8 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
         token: widget.user.token,
         idNumber: idNumber,
         vbCode: widget.vbCode,
+        qrVersion: qrVersion,
+        fambookIndivNumber: _fambookCtrl.text.trim(),
       );
       if (owner == null) {
         _err(s.errDocNotFound(idNumber, widget.vbCode));
@@ -426,6 +455,8 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
             inputMode: _mode,
             onInputModeChange: _setMode,
             docCtrl: _docCtrl,
+            qrVersionCtrl: _qrVersionCtrl,
+            fambookCtrl: _fambookCtrl,
             docSearching: _docSearching,
             onSearch: _searchByDocument,
           ),
@@ -442,6 +473,8 @@ class _BottomPanel extends StatelessWidget {
   final _InputMode inputMode;
   final ValueChanged<_InputMode> onInputModeChange;
   final TextEditingController docCtrl;
+  final TextEditingController qrVersionCtrl;
+  final TextEditingController fambookCtrl;
   final bool docSearching;
   final VoidCallback onSearch;
 
@@ -450,6 +483,8 @@ class _BottomPanel extends StatelessWidget {
     required this.inputMode,
     required this.onInputModeChange,
     required this.docCtrl,
+    required this.qrVersionCtrl,
+    required this.fambookCtrl,
     required this.docSearching,
     required this.onSearch,
   });
@@ -558,6 +593,26 @@ class _BottomPanel extends StatelessWidget {
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 10),
+                            // ── qr_version (optional filter) ──────────────
+                            _DocFilterField(
+                              controller: qrVersionCtrl,
+                              label: sl.qrVersionLabel,
+                              hint: sl.qrVersionHint,
+                              icon: Icons.tag,
+                              number: true,
+                              onSubmit: onSearch,
+                            ),
+                            const SizedBox(height: 10),
+                            // ── fambook_indiv_number (optional filter) ────
+                            _DocFilterField(
+                              controller: fambookCtrl,
+                              label: sl.fambookLabel,
+                              hint: sl.fambookHint,
+                              icon: Icons.family_restroom,
+                              number: false,
+                              onSubmit: onSearch,
+                            ),
                             const SizedBox(height: 6),
                             Text(sl.docLookupHint,
                                 style: const TextStyle(
@@ -571,6 +626,58 @@ class _BottomPanel extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+// ── Optional document-mode filter field (qr_version / fambook) ─────────────────
+
+class _DocFilterField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final String hint;
+  final IconData icon;
+  final bool number;
+  final VoidCallback onSubmit;
+
+  const _DocFilterField({
+    required this.controller,
+    required this.label,
+    required this.hint,
+    required this.icon,
+    required this.number,
+    required this.onSubmit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller,
+          keyboardType: number ? TextInputType.number : TextInputType.text,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => onSubmit(),
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: Colors.white38),
+            prefixIcon: Icon(icon, color: Colors.white54),
+            filled: true,
+            fillColor: Colors.white12,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+            isDense: true,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          ),
+        ),
+      ],
     );
   }
 }

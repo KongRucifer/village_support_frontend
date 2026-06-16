@@ -11,7 +11,7 @@ class AppStrings {
   String _s(String en, String lo) => isLao ? lo : en;
 
   // ── App ───────────────────────────────────────────────────────────────────
-  String get appName        => _s('Village Support', 'Village Support');
+  String get appName        => _s('ADB cash out', 'ADB cash out');
   String get loading        => _s('Loading…', 'ກຳລັງໂຫລດ…');
   String get btnCancel      => _s('Cancel', 'ຍົກເລີກ');
   String get btnSave        => _s('Save', 'ບັນທຶກ');
@@ -22,6 +22,13 @@ class AppStrings {
   String get pendingSync    => _s('Pending sync', 'ລໍຖ້າ sync');
   String get cachedData     => _s('Cached data', 'ຂໍ້ມູນ cache');
   String get error          => _s('Error', 'ຜິດພາດ');
+
+  // ── Server URL settings ───────────────────────────────────────────────────
+  String get serverUrlTitle   => _s('Server IP Address', 'ໄອພີ (IP) ຂອງ Server');
+  String get serverUrlEnterIp => _s('Enter the server IP address only', 'ປ້ອນສະເພາະ IP ຂອງ server');
+  String get serverUrlHint    => _s('e.g. 192.168.43.5', 'ຕົວຢ່າງ: 192.168.43.5');
+  String get serverUrlCurrent => _s('Active URL', 'URL ທີ່ໃຊ້ຢູ່');
+  String get serverUrlLocal   => _s('Server URL', 'Server URL');
 
   // ── Settings popup ────────────────────────────────────────────────────────
   String get language       => _s('Language', 'ພາສາ');
@@ -94,6 +101,11 @@ class AppStrings {
   String scanSearchingBb(String bb) => _s('Searching bankbook $bb', 'ກຳລັງຊອກ bankbook $bb');
   String get docFieldLabel      => _s('ID Document Number', 'ເລກໄອດີ / ເລກສຳມະໂນ');
   String get docFieldHint       => _s('e.g. 0101001234', '0101001234');
+  String get qrVersionLabel     => _s('QR Version *', 'QR Version *');
+  String get qrVersionHint      => _s('e.g. 1', 'ຕົວຢ່າງ: 1');
+  String get fambookLabel       => _s('Fambook Indiv No. (optional)', 'ເລກສະມາຊິກປຶ້ມຄອບຄົວ (ບໍ່ບັງຄັບ)');
+  String get fambookHint        => _s('optional filter', 'ຕົວກອງເສີມ (ບໍ່ບັງຄັບ)');
+  String get validateDocFields  => _s('Enter ID document number and QR version', 'ກະລຸນາປ້ອນເລກໄອດີ ແລະ QR Version');
   String get docLookupHint      => _s('Lookup: id_document → account_owner', 'ຄົ້ນຫາ: id_document → account_owner');
   String get errQrInvalid       => _s('Invalid QR — account number not found', 'QR ບໍ່ຖືກຕ້ອງ — ບໍ່ພົບເລກບັນຊີ');
   String errAccNotFound(String a) => _s('Account $a not found', 'ບໍ່ພົບບັນຊີ $a');

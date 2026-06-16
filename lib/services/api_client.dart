@@ -23,12 +23,41 @@ class ApiException implements Exception {
 
 class ApiClient {
   final http.Client _http;
-  ApiClient([http.Client? client]) : _http = client ?? http.Client();
+  String _baseUrl;
+
+  // Production URL (from .env / AppConfig) is the default.
+  // Overridden at runtime when the user sets a local server IP via Settings → Server URL.
+  // Reset to production: call updateBaseUrl(AppConfig.apiBaseUrl) or setServerIp('') in AppSettings.
+  ApiClient([http.Client? client, String? baseUrl])
+      : _http = client ?? http.Client(),
+        _baseUrl = baseUrl ?? AppConfig.apiBaseUrl; // production: http://183.182.104.202:8083/api/v1
+
+  void updateBaseUrl(String url) {
+    _baseUrl = url.trim().replaceAll(RegExp(r'/$'), '');
+  }
+
+  /// Lightweight reachability probe for the configured backend.
+  ///
+  /// Returns true if the server responds with ANY HTTP status (it is up), and
+  /// false on a connection failure / timeout. This makes "online" mean
+  /// "the backend is reachable" rather than "the phone has internet" — so the
+  /// app uses the real backend even over a local hotspot/LAN with no internet,
+  /// and only falls back to the SQLite mirror when the server can't be reached.
+  Future<bool> ping() async {
+    try {
+      final res = await _http
+          .get(_uri('')) // GET <baseUrl> — a 404 still proves the server is up
+          .timeout(const Duration(seconds: 3));
+      return res.statusCode > 0;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Uri _uri(String path, [Map<String, dynamic>? query]) {
     final qp = query?.map((k, v) => MapEntry(k, '$v'))
       ?..removeWhere((_, v) => v.isEmpty);
-    return Uri.parse('${AppConfig.apiBaseUrl}$path')
+    return Uri.parse('$_baseUrl$path')
         .replace(queryParameters: (qp != null && qp.isNotEmpty) ? qp : null);
   }
 
@@ -306,10 +335,15 @@ class ApiClient {
   Future<AccountOwner?> findByAccount({
     required String token,
     required String accNumber,
+    String? qrVersion, // digits after the 15-char account number in the QR
   }) async {
     final res = await _http
         .get(
-          _uri('/village-data/find-by-account', {'accNumber': accNumber.trim()}),
+          _uri('/village-data/find-by-account', {
+            'accNumber': accNumber.trim(),
+            if (qrVersion != null && qrVersion.trim().isNotEmpty)
+              'qrVersion': qrVersion.trim(),
+          }),
           headers: _headers(token),
         )
         .timeout(AppConfig.apiTimeout);
@@ -328,12 +362,18 @@ class ApiClient {
     required String token,
     required String idNumber,
     String? vbCode,
+    String? qrVersion,           // optional filter
+    String? fambookIndivNumber,  // optional filter (id_document.fambook_indiv_number)
   }) async {
     final res = await _http
         .get(
           _uri('/village-data/find-by-document', {
             'idNumber': idNumber.trim(),
             if (vbCode != null && vbCode.isNotEmpty) 'vbCode': vbCode,
+            if (qrVersion != null && qrVersion.trim().isNotEmpty)
+              'qrVersion': qrVersion.trim(),
+            if (fambookIndivNumber != null && fambookIndivNumber.trim().isNotEmpty)
+              'fambookIndivNumber': fambookIndivNumber.trim(),
           }),
           headers: _headers(token),
         )

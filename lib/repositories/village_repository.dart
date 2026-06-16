@@ -148,6 +148,8 @@ class VillageRepository {
     required String token,
     required String idNumber,
     String? vbCode,
+    String? qrVersion,           // optional filter
+    String? fambookIndivNumber,  // optional filter
   }) async {
     if (await connectivity.isOnline() && token.isNotEmpty) {
       try {
@@ -155,6 +157,8 @@ class VillageRepository {
           token: token,
           idNumber: idNumber,
           vbCode: vbCode,
+          qrVersion: qrVersion,
+          fambookIndivNumber: fambookIndivNumber,
         );
         if (owner != null) await db.upsertAccountOwners([owner]);
         return owner;
