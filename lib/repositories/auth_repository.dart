@@ -35,30 +35,39 @@ class AuthRepository {
   // ── Login ────────────────────────────────────────────────────────────────────
 
   Future<AuthResult> login(String userName, String password) async {
-    final online = await connectivity.isOnline();
+    // Direct login: ALWAYS connect to the backend URL — no ping, no SQLite
+    // fallback. Works on the very first login whenever the server is reachable
+    // (internet OR local hotspot/LAN). If the server can't be reached, the HTTP
+    // call throws and login fails (there is no offline cache login anymore).
+    final user = await api.loginTest(userName, password);
+    await _cacheCredentials(userName, password, user);
+    return AuthResult(user, false);
 
-    if (online) {
-      try {
-        final user = await api.loginTest(userName, password);
-        await _cacheCredentials(userName, password, user);
-        return AuthResult(user, false);
-      } on ApiException catch (e) {
-        if (e.statusCode == 401) rethrow;
-        final cached = await _tryOfflineLogin(userName, password);
-        if (cached != null) return AuthResult(cached, true);
-        rethrow;
-      } catch (_) {
-        final cached = await _tryOfflineLogin(userName, password);
-        if (cached != null) return AuthResult(cached, true);
-        rethrow;
-      }
-    }
-
-    final cached = await _tryOfflineLogin(userName, password);
-    if (cached != null) return AuthResult(cached, true);
-    throw ApiException(
-      'ບໍ່ມີ internet ແລະ ບໍ່ມີ credentials cache — ກະລຸນາ login online ກ່ອນ.',
-    );
+    // ── OLD offline-capable login (ping + SQLite credentials cache) ──────────
+    // Restore this block if you want offline login (after ≥1 online login):
+    //
+    // final online = await connectivity.isOnline();
+    // if (online) {
+    //   try {
+    //     final user = await api.loginTest(userName, password);
+    //     await _cacheCredentials(userName, password, user);
+    //     return AuthResult(user, false);
+    //   } on ApiException catch (e) {
+    //     if (e.statusCode == 401) rethrow;
+    //     final cached = await _tryOfflineLogin(userName, password);
+    //     if (cached != null) return AuthResult(cached, true);
+    //     rethrow;
+    //   } catch (_) {
+    //     final cached = await _tryOfflineLogin(userName, password);
+    //     if (cached != null) return AuthResult(cached, true);
+    //     rethrow;
+    //   }
+    // }
+    // final cached = await _tryOfflineLogin(userName, password);
+    // if (cached != null) return AuthResult(cached, true);
+    // throw ApiException(
+    //   'ບໍ່ມີ internet ແລະ ບໍ່ມີ credentials cache — ກະລຸນາ login online ກ່ອນ.',
+    // );
   }
 
   // ── Proactive token refresh ──────────────────────────────────────────────────
@@ -107,6 +116,8 @@ class AuthRepository {
   }
 
   /// Offline credential verification: hash comparison.
+  /// Kept for easy restore of offline login (see the commented block in [login]).
+  // ignore: unused_element
   Future<SystemUser?> _tryOfflineLogin(String userName, String password) async {
     final row = await db.getCachedUserRow(userName);
     if (row == null) return null;

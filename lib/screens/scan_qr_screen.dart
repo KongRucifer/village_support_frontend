@@ -272,24 +272,15 @@ class _ScanQrScreenState extends State<ScanQrScreen> {
 
       await _services.auth.refreshIfExpired(widget.user);
 
-      AccountOwner? owner;
-      final online = widget.user.token.isNotEmpty &&
-          await _services.connectivity.isOnline();
-      if (online) {
-        // Online: the backend validates accNumber + qrVersion together. A wrong
-        // / outdated QR version returns null here and must NOT fall back to the
-        // cache, so an old QR can't be accepted from stale offline data.
-        owner = await _services.api.findByAccount(
-          token: widget.user.token,
-          accNumber: accNumber,
-          qrVersion: qrVersion,
-        );
-        if (owner != null) {
-          await _services.db.upsertAccountOwners([owner]);
-        }
-      } else {
-        // Offline: resolve from the mirrored cache by account number.
-        owner = await _services.db.getAccountOwnerByAccNumber(accNumber);
+      // Direct to URL only — the backend validates accNumber + qrVersion.
+      // No SQLite fallback: a wrong/outdated QR (or unreachable server) → null.
+      final owner = await _services.api.findByAccount(
+        token: widget.user.token,
+        accNumber: accNumber,
+        qrVersion: qrVersion,
+      );
+      if (owner != null) {
+        await _services.db.upsertAccountOwners([owner]);
       }
 
       if (owner == null) {
